@@ -1106,7 +1106,17 @@ void Temperature::manage_heater() {
       temp_hotend[e].soft_pwm_amount = (temp_hotend[e].celsius > temp_range[e].mintemp || is_preheating(e)) && temp_hotend[e].celsius < temp_range[e].maxtemp ? (int)get_pid_output_hotend(e) >> 1 : 0;
 
       #if HAS_SMARTHOTEND
-        if (e == SMARTHOTEND_HEATER) SmartHotend::setHeaterPWM(temp_hotend[e].soft_pwm_amount);
+        // Marlin's soft PWM amounts are in 1/127-of-period units (full power =
+        // PID_MAX >> 1 = 127), while the CH32V003 interprets the protocol duty
+        // byte as 0-255 full scale. Rescale so full power reaches the toolhead
+        // as 255 (latched 100%) — without this the hotend gets half its
+        // commanded power, plateaus ~13 degC below high targets, and trips
+        // native thermal runaway while heating (> THERMAL_PROTECTION_PERIOD).
+        // Clamp handles autotune values above 127 (they clip to full-on).
+        if (e == SMARTHOTEND_HEATER) {
+          const uint16_t scaled = (uint16_t(temp_hotend[e].soft_pwm_amount) * 255 + 63) / 127;
+          SmartHotend::setHeaterPWM((uint8_t)_MIN(scaled, 255));
+        }
       #endif
 
       #if WATCH_HOTENDS
