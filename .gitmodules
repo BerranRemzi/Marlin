@@ -1,0 +1,3 @@
+[submodule "smart-hotend"]
+	path = smart-hotend
+	url = https://github.com/BerranRemzi/smart-hotend.git
